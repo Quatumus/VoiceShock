@@ -3,112 +3,96 @@
              xmlns:vm="using:VoiceShock.ViewModels"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
-             xmlns:converters="using:VoiceShock.Converters"
+             mc:Ignorable="d"
+             d:DesignWidth="800" d:DesignHeight="450"
              x:Class="VoiceShock.Views.ShockersView"
              x:DataType="vm:ShockersViewModel">
-    <Grid RowDefinitions="Auto, Auto, *">
-        <TextBlock Grid.Row="0" 
-                   Text="Shockers" 
-                   FontSize="24" 
-                   FontWeight="Bold" 
-                   Margin="20"/>
-        
-        <Button Grid.Row="1" 
-                Command="{Binding RefreshShockersCommand}"
-                Content="Refresh"
-                HorizontalAlignment="Left"
-                Margin="20,0,20,0"
-                IsEnabled="{Binding !IsLoading}"/>
-        
-        <Separator Grid.Row="2" Margin="20,0"/>
-        
-        <!-- Loading indicator -->
-        <Border Grid.Row="3" 
-                Background="{DynamicResource AppForegroundBrush}" 
-                CornerRadius="5" 
-                Margin="20"
-                Padding="20"
-                IsVisible="{Binding IsLoading}">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock Text="Loading shockers..." 
-                           FontSize="16"/>
+    <Grid RowDefinitions="Auto, *">
+        <!-- Page header -->
+        <Grid Grid.Row="0" Margin="20,20,20,0" ColumnDefinitions="*, Auto, Auto">
+            <StackPanel Spacing="3">
+                <TextBlock Text="Shockers" Classes="PageTitle"/>
+                <TextBlock Text="Manage your OpenShock shockers." Classes="PageSubtitle"/>
             </StackPanel>
-        </Border>
-        
-        <!-- Shockers list -->
-        <ScrollViewer Grid.Row="3" 
-                      Margin="20"
-                      IsVisible="{Binding !IsLoading}">
-            <ItemsControl ItemsSource="{Binding Shockers}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Background="{DynamicResource AppForegroundBrush}" 
-                                CornerRadius="5" 
-                                Margin="0,0,0,10"
-                                Padding="10">
-                            <Grid RowDefinitions="Auto, Auto">
-                                <TextBlock Grid.Row="0" 
-                                           Text="{Binding Name}" 
-                                           FontWeight="Bold"
-                                           FontSize="16"/>
-                                
-                                <StackPanel Grid.Row="1" 
-                                            Orientation="Horizontal" 
-                                            Spacing="10">
-                                    <TextBlock Text="ID:" 
-                                               FontSize="12" 
-                                               Foreground="Gray"/>
-                                    <TextBlock Text="{Binding ShockerId}" 
-                                               FontSize="12" 
-                                               FontWeight="Bold"/>
-                                </StackPanel>
-                                
-                                <StackPanel Grid.Row="2" 
-                                            Orientation="Horizontal" 
-                                            Spacing="10">
-                                    <TextBlock Text="Status:" 
-                                               FontSize="12" 
-                                               Foreground="Gray"/>
-                                    <TextBlock Text="{Binding IsActive, Converter={StaticResource BooleanToStatusConverter}}" 
-                                               FontSize="12" 
-                                               FontWeight="Bold"/>
-                                </StackPanel>
-                                
-                                <TextBlock Grid.Row="3" 
-                                           Text="{Binding LastActivatedAt, StringFormat='Last active: {0:yyyy-MM-dd HH:mm}'}" 
-                                           FontSize="10" 
-                                               Foreground="Gray"/>
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
-        
-        <!-- Toggle buttons -->
-        <ItemsControl Grid.Row="3" 
-                      ItemsSource="{Binding Shockers}"
-                      IsVisible="{Binding !IsLoading}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Background="{DynamicResource AppForegroundBrush}" 
-                                CornerRadius="5" 
-                                Margin="0,0,0,10"
-                                Padding="10">
-                        <Grid RowDefinitions="Auto, Auto">
-                            <TextBlock Grid.Row="0" 
-                                           Text="{Binding Name}" 
-                                           FontWeight="Bold" 
-                                           FontSize="16"/>
-                            
-                            <ToggleSwitch Grid.Row="1" 
-                                          IsChecked="{Binding IsActive}"
-                                          HorizontalAlignment="Stretch"/>
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+            <Border Grid.Column="1" Classes="Chip" Margin="0,0,10,0" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ShockerCount, StringFormat='{}{0}'}" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="connected" FontSize="12" Foreground="{DynamicResource AppMutedBrush}"/>
+                </StackPanel>
+            </Border>
+            <Button Grid.Column="2"
+                    Content="Refresh"
+                    Command="{Binding RefreshShockersCommand}"
+                    VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- Content -->
+        <Grid Grid.Row="1" Margin="20,16,20,20">
+            <!-- Loading state -->
+            <StackPanel IsVisible="{Binding IsLoading}"
+                        Spacing="12"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center">
+                <TextBlock Text="Loading shockers..."
+                           Classes="PageSubtitle"
+                           HorizontalAlignment="Center"/>
+                <ProgressBar IsIndeterminate="True"
+                             Width="160"
+                             HorizontalAlignment="Center"/>
+            </StackPanel>
+
+            <!-- Loaded content (list or empty state) -->
+            <Grid IsVisible="{Binding !IsLoading}">
+                <!-- Shocker list -->
+                <ScrollViewer IsVisible="{Binding HasShockers}">
+                    <ItemsControl ItemsSource="{Binding Shockers}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Classes="Card"
+                                        Padding="14,12"
+                                        Margin="0,0,0,8">
+                                    <Grid ColumnDefinitions="Auto, *">
+                                        <ToggleSwitch Grid.Column="0"
+                                                      IsChecked="{Binding IsActive}"
+                                                      Margin="0,0,14,0"
+                                                      VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1"
+                                                    Spacing="3"
+                                                    VerticalAlignment="Center"
+                                                    Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding Name}"
+                                                       FontSize="15"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding ShockerId, StringFormat='{}ID: {0}'}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource AppMutedBrush}"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding LastActivatedAt, StringFormat='Last active: {0:yyyy-MM-dd HH:mm}'}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource AppMutedBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Empty state -->
+                <StackPanel IsVisible="{Binding !HasShockers}"
+                            Spacing="6"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center">
+                    <TextBlock Text="No shockers found"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="Add a shocker in the OpenShock app, then refresh."
+                               Classes="PageSubtitle"
+                               HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
     </Grid>
 </UserControl>

@@ -24,6 +24,12 @@ public partial class ShockersViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isLoading;
 
+    [ObservableProperty]
+    private int _shockerCount;
+
+    [ObservableProperty]
+    private bool _hasShockers;
+
     public ShockersViewModel()
     {
         _ = LoadShockersAsync();
@@ -68,6 +74,8 @@ public partial class ShockersViewModel : ViewModelBase
         finally
         {
             IsLoading = false;
+            ShockerCount = Shockers.Count;
+            HasShockers = Shockers.Count > 0;
         }
     }
 

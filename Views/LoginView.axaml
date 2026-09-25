@@ -6,23 +6,42 @@
              mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="450"
              x:Class="VoiceShock.Views.LoginView"
              x:DataType="vm:LoginViewModel">
-    <StackPanel Margin="20" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Center" Width="300">
-        <TextBlock Text="Login" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,10"/>
-        
-        <TextBlock Text="Token:"/>
-        <TextBox Text="{Binding Token}" Watermark="Enter your OpenShock token"/>
-        
-        <Button Content="Submit" 
-                Command="{Binding LoginCommand}" 
-                HorizontalAlignment="Stretch" 
-                HorizontalContentAlignment="Center"
-                Margin="0,10,0,0"/>
-        
-        <TextBlock Text="{Binding StatusMessage}" 
-                   Foreground="Gray" 
-                   FontSize="12" 
-                   HorizontalAlignment="Center" 
-                   TextWrapping="Wrap"
-                   Margin="0,10,0,0"/>
-    </StackPanel>
+    <Grid>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="380">
+            <Border Classes="Card" Padding="24">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Login" FontSize="20" FontWeight="Bold"/>
+                    <TextBlock Text="Connect with your OpenShock token." Classes="PageSubtitle"/>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Token" Classes="FieldLabel"/>
+                        <TextBox Text="{Binding Token}" Watermark="Enter your OpenShock token"/>
+                    </StackPanel>
+
+                    <CheckBox Content="Use custom API address"
+                              IsChecked="{Binding UseCustomApi}"
+                              Margin="0,4,0,0"/>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Custom API address" Classes="FieldLabel" IsVisible="{Binding UseCustomApi}"/>
+                        <TextBox Text="{Binding CustomApiAddress}"
+                                 Watermark="e.g. https://my-server.example.com"
+                                 IsEnabled="{Binding UseCustomApi}"/>
+                    </StackPanel>
+
+                    <Button Content="Sign In"
+                            Classes="accent"
+                            Command="{Binding LoginCommand}"
+                            HorizontalAlignment="Stretch"
+                            Margin="0,8,0,0"/>
+
+                    <TextBlock Text="{Binding StatusMessage}"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedBrush}"
+                               HorizontalAlignment="Center"
+                               TextWrapping="Wrap"
+                               Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Grid>
 </UserControl>

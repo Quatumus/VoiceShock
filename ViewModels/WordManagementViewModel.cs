@@ -23,6 +23,18 @@ public partial class WordManagementViewModel : ViewModelBase
     [ObservableProperty]
     private int _newWordIntensity = 50;
 
+    [ObservableProperty]
+    private bool _newWordTimerEnabled;
+
+    [ObservableProperty]
+    private int _newWordTimerSeconds = 60;
+
+    [ObservableProperty]
+    private int _wordCount;
+
+    [ObservableProperty]
+    private bool _isWordsEmpty;
+
     public WordManagementViewModel()
     {
         LoadWords();
@@ -33,6 +45,8 @@ public partial class WordManagementViewModel : ViewModelBase
         using var db = new AppDbContext();
         var words = db.Words.ToList();
         Words = new ObservableCollection<Word>(words);
+        WordCount = Words.Count;
+        IsWordsEmpty = Words.Count == 0;
     }
 
     [RelayCommand]
@@ -45,7 +59,9 @@ public partial class WordManagementViewModel : ViewModelBase
             Text = NewWordText,
             Enabled = true,
             Duration = NewWordDuration,
-            Intensity = NewWordIntensity
+            Intensity = NewWordIntensity,
+            TimerEnabled = NewWordTimerEnabled,
+            TimerSeconds = NewWordTimerSeconds
         };
 
         using var db = new AppDbContext();
@@ -53,11 +69,15 @@ public partial class WordManagementViewModel : ViewModelBase
         db.SaveChanges();
 
         Words.Add(word);
-        
+        WordCount = Words.Count;
+        IsWordsEmpty = false;
+
         // Reset inputs
         NewWordText = string.Empty;
         NewWordDuration = 1000;
         NewWordIntensity = 50;
+        NewWordTimerEnabled = false;
+        NewWordTimerSeconds = 60;
     }
 
     [RelayCommand]
@@ -70,5 +90,7 @@ public partial class WordManagementViewModel : ViewModelBase
         db.SaveChanges();
 
         Words.Remove(word);
+        WordCount = Words.Count;
+        IsWordsEmpty = Words.Count == 0;
     }
 }

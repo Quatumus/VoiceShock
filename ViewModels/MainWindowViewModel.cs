@@ -16,7 +16,19 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isLoggedIn;
 
+    [ObservableProperty]
+    private string _currentPageName = "Login";
+
+    [ObservableProperty]
+    private bool _isNavPaneOpen = true;
+
     private ControlPanelViewModel? _controlPanelViewModel;
+
+    private void ShowPage(ViewModelBase page, string name)
+    {
+        CurrentPage = page;
+        CurrentPageName = name;
+    }
 
     public MainWindowViewModel()
     {
@@ -29,15 +41,16 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         using var db = new AppDbContext();
         var tokenSetting = db.Settings.FirstOrDefault(s => s.Key == "OpenShockToken");
-        
+        var apiSetting = db.Settings.FirstOrDefault(s => s.Key == OpenShockClient.ApiBaseUrlSettingKey);
+
         if (tokenSetting != null && !string.IsNullOrWhiteSpace(tokenSetting.Value))
         {
-            OpenShockClient.Initialize(tokenSetting.Value);
+            OpenShockClient.Initialize(tokenSetting.Value, apiSetting?.Value);
             var response = await OpenShockClient.ApiClient.GetSelf();
             if (response.IsT0)
             {
                 IsLoggedIn = true;
-                CurrentPage = new AccountViewModel();
+                ShowPage(new AccountViewModel(), "Account");
             }
             else
             {
@@ -45,13 +58,13 @@ public partial class MainWindowViewModel : ViewModelBase
                 db.Settings.Remove(tokenSetting);
                 await db.SaveChangesAsync();
                 IsLoggedIn = false;
-                CurrentPage = new LoginViewModel();
+                ShowPage(new LoginViewModel(), "Login");
             }
         }
         else
         {
             IsLoggedIn = false;
-            CurrentPage = new LoginViewModel();
+            ShowPage(new LoginViewModel(), "Login");
         }
     }
 
@@ -62,13 +75,13 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             _controlPanelViewModel = new ControlPanelViewModel();
         }
-        CurrentPage = _controlPanelViewModel;
+        ShowPage(_controlPanelViewModel, "Control Panel");
     }
 
     [RelayCommand]
     public void NavigateToWords()
     {
-        CurrentPage = new WordManagementViewModel();
+        ShowPage(new WordManagementViewModel(), "Words");
     }
 
     [RelayCommand]
@@ -76,24 +89,24 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (IsLoggedIn)
         {
-            CurrentPage = new AccountViewModel();
+            ShowPage(new AccountViewModel(), "Account");
         }
         else
         {
-            CurrentPage = new LoginViewModel();
+            ShowPage(new LoginViewModel(), "Login");
         }
     }
 
     [RelayCommand]
     public void NavigateToAccount()
     {
-        CurrentPage = new AccountViewModel();
+        ShowPage(new AccountViewModel(), "Account");
     }
 
     [RelayCommand]
     public void NavigateToShockers()
     {
-        CurrentPage = new ShockersViewModel();
+        ShowPage(new ShockersViewModel(), "Shockers");
     }
 
     protected override void OnDispose()

@@ -8,45 +8,87 @@
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/logo.ico"
         Title="VoiceShock"
-        MinWidth="800"
-        MinHeight="650">
-
+        Width="950" Height="650" MinWidth="800" MinHeight="500">
     <Design.DataContext>
-        <!-- This only sets the DataContext for the previewer in an IDE,
-             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
         <vm:MainWindowViewModel/>
     </Design.DataContext>
 
-    <SplitView IsPaneOpen="True"
+    <SplitView IsPaneOpen="{Binding IsNavPaneOpen, Mode=TwoWay}"
                DisplayMode="CompactInline"
                OpenPaneLength="200"
-               CompactPaneLength="50"
+               CompactPaneLength="60"
                Background="{DynamicResource AppBackgroundBrush}"
                PaneBackground="{DynamicResource AppForegroundBrush}">
+
         <SplitView.Pane>
-            <StackPanel Spacing="5" Margin="5">
-                <Button Command="{Binding NavigateToLoginCommand}"
-                        HorizontalAlignment="Stretch"
-                        IsVisible="{Binding !IsLoggedIn}"
-                        Content="Login"/>
-                <Button Command="{Binding NavigateToAccountCommand}"
-                        HorizontalAlignment="Stretch"
-                        IsVisible="{Binding IsLoggedIn}"
-                        Content="Account"/>
-                <Button Command="{Binding NavigateToControlPanelCommand}"
-                        HorizontalAlignment="Stretch"
-                        Content="Control Panel"/>
-                <Button Command="{Binding NavigateToWordsCommand}"
-                        HorizontalAlignment="Stretch"
-                        Content="Words"/>
-                <Button Command="{Binding NavigateToShockersCommand}"
-                        HorizontalAlignment="Stretch"
-                        Content="Shockers"/>
-            </StackPanel>
+            <DockPanel>
+                <!-- Navigation item styles are scoped to this pane -->
+                <DockPanel.Styles>
+                    <Style Selector="Button">
+                        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                        <Setter Property="Padding" Value="12,8"/>
+                        <Setter Property="CornerRadius" Value="6"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="Foreground" Value="{DynamicResource AppMutedBrush}"/>
+                        <Setter Property="Transitions">
+                            <Transitions>
+                                <BrushTransition Property="Background" Duration="0:0:0.15"/>
+                                <BrushTransition Property="Foreground" Duration="0:0:0.15"/>
+                            </Transitions>
+                        </Setter>
+                    </Style>
+                    <Style Selector="Button:pointerover /template/ ContentPresenter">
+                        <Setter Property="Background" Value="{DynamicResource AppSubtleBrush}"/>
+                    </Style>
+                    <Style Selector="Button.active">
+                        <Setter Property="Background" Value="{DynamicResource AppNavActiveBrush}"/>
+                        <Setter Property="Foreground" Value="White"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                    </Style>
+                    <Style Selector="Button.active:pointerover /template/ ContentPresenter">
+                        <Setter Property="Background" Value="{DynamicResource AppNavActiveBrush}"/>
+                    </Style>
+                </DockPanel.Styles>
+
+                <!-- Brand -->
+                <StackPanel DockPanel.Dock="Top"
+                            Orientation="Horizontal"
+                            Spacing="10"
+                            Margin="12,16,12,18"
+                            HorizontalAlignment="Left">
+                    <Image Source="/Assets/logo.ico" Width="24" Height="24"/>
+                    <TextBlock Text="VoiceShock"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding IsNavPaneOpen}"/>
+                </StackPanel>
+
+                <!-- Navigation -->
+                <StackPanel Spacing="4" Margin="8,0,8,8">
+                    <Button Content="Login"
+                            IsVisible="{Binding !IsLoggedIn}"
+                            Classes.active="{Binding CurrentPageName, Converter={StaticResource StringEquals}, ConverterParameter=Login}"
+                            Command="{Binding NavigateToLoginCommand}"/>
+                    <Button Content="Account"
+                            IsVisible="{Binding IsLoggedIn}"
+                            Classes.active="{Binding CurrentPageName, Converter={StaticResource StringEquals}, ConverterParameter=Account}"
+                            Command="{Binding NavigateToAccountCommand}"/>
+                    <Button Content="Control Panel"
+                            Classes.active="{Binding CurrentPageName, Converter={StaticResource StringEquals}, ConverterParameter=Control Panel}"
+                            Command="{Binding NavigateToControlPanelCommand}"/>
+                    <Button Content="Words"
+                            Classes.active="{Binding CurrentPageName, Converter={StaticResource StringEquals}, ConverterParameter=Words}"
+                            Command="{Binding NavigateToWordsCommand}"/>
+                    <Button Content="Shockers"
+                            Classes.active="{Binding CurrentPageName, Converter={StaticResource StringEquals}, ConverterParameter=Shockers}"
+                            Command="{Binding NavigateToShockersCommand}"/>
+                </StackPanel>
+            </DockPanel>
         </SplitView.Pane>
+
         <SplitView.Content>
-            <TransitioningContentControl Content="{Binding CurrentPage}" />
+            <TransitioningContentControl Content="{Binding CurrentPage}"/>
         </SplitView.Content>
     </SplitView>
-
 </Window>

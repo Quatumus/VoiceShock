@@ -6,25 +6,30 @@
              mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="450"
              x:Class="VoiceShock.Views.AccountView"
              x:DataType="vm:AccountViewModel">
-    <StackPanel Margin="20" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Center" Width="300">
-        <TextBlock Text="Account Information" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,10"/>
-        
-        <StackPanel Orientation="Horizontal" Spacing="5">
-            <TextBlock Text="Username:" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding Username}"/>
-        </StackPanel>
+    <Grid>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="380">
+            <Border Classes="Card" Padding="24">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="Account" FontSize="20" FontWeight="Bold"/>
 
-        <StackPanel Orientation="Horizontal" Spacing="5">
-            <TextBlock Text="Email:" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding Email}"/>
+                    <StackPanel Spacing="12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Username" Classes="FieldLabel"/>
+                            <TextBlock Text="{Binding Username}" FontSize="15"/>
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Email" Classes="FieldLabel"/>
+                            <TextBlock Text="{Binding Email}" FontSize="15"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Button Content="Log Out"
+                            Classes="Remove"
+                            Command="{Binding LogoutCommand}"
+                            HorizontalAlignment="Stretch"
+                            Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
         </StackPanel>
-        
-        <Button Content="Logout" 
-                Command="{Binding LogoutCommand}" 
-                HorizontalAlignment="Stretch" 
-                HorizontalContentAlignment="Center"
-                Background="Red"
-                Foreground="White"
-                Margin="0,20,0,0"/>
-    </StackPanel>
+    </Grid>
 </UserControl>

@@ -4,33 +4,113 @@
              xmlns:local="using:VoiceShock"
              xmlns:conv="using:VoiceShock.Converters"
              RequestedThemeVariant="Dark">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+    <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
     <Application.DataTemplates>
         <local:ViewLocator/>
     </Application.DataTemplates>
-  
+
     <Application.Styles>
         <FluentTheme>
             <FluentTheme.Palettes>
-                <ColorPaletteResources x:Key="Dark" 
-                                       Accent="#e14a6d" 
-                                       RegionColor="#1b1d1e" 
+                <ColorPaletteResources x:Key="Dark"
+                                       Accent="#e14a6d"
+                                       RegionColor="#1b1d1e"
                                        ErrorText="#e14a6d" />
             </FluentTheme.Palettes>
         </FluentTheme>
+
+        <!-- Page typography -->
+        <Style Selector="TextBlock.PageTitle">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="TextBlock.PageSubtitle">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource AppMutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.FieldLabel">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource AppMutedBrush}" />
+        </Style>
+
+        <!-- Cards and chips -->
+        <Style Selector="Border.Card">
+            <Setter Property="Background" Value="{DynamicResource AppForegroundBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="Border.Chip">
+            <Setter Property="Background" Value="{DynamicResource AppSubtleBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,4" />
+        </Style>
+
+        <!-- Accent button (primary actions) -->
+        <Style Selector="Button.accent">
+            <Setter Property="Background" Value="{DynamicResource AppHighlightBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="16,8" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15" />
+                    <BrushTransition Property="Foreground" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.accent:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppAccentHoverBrush}" />
+        </Style>
+        <Style Selector="Button.accent:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppAccentPressedBrush}" />
+        </Style>
+        <Style Selector="Button.accent:disabled">
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+
+        <!-- Subtle danger button (remove / logout) -->
+        <Style Selector="Button.Remove">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource AppHighlightBrush}" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.Remove:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppDangerHoverBrush}" />
+        </Style>
+        <Style Selector="Button.Remove:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppDangerPressedBrush}" />
+        </Style>
     </Application.Styles>
-    
+
     <Application.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-            </ResourceDictionary.MergedDictionaries>
+            <!-- Palette -->
             <SolidColorBrush x:Key="AppBackgroundBrush" Color="#1b1d1e" />
             <SolidColorBrush x:Key="AppForegroundBrush" Color="#202325" />
             <SolidColorBrush x:Key="AppHighlightBrush" Color="#e14a6d" />
+            <SolidColorBrush x:Key="AppMutedBrush" Color="#9aa0a6" />
+            <SolidColorBrush x:Key="AppSubtleBrush" Color="#2a2e31" />
+            <SolidColorBrush x:Key="AppNavActiveBrush" Color="#502d37" />
+            <SolidColorBrush x:Key="AppAccentHoverBrush" Color="#ec5f83" />
+            <SolidColorBrush x:Key="AppAccentPressedBrush" Color="#c74063" />
+            <SolidColorBrush x:Key="AppDangerHoverBrush" Color="#3d2930" />
+            <SolidColorBrush x:Key="AppDangerPressedBrush" Color="#502d37" />
+
+            <!-- Converters -->
             <conv:TranscriptionButtonConverter x:Key="TranscriptionButtonConverter" />
             <conv:BooleanToStatusConverter x:Key="BooleanToStatusConverter" />
             <conv:BooleanToToggleTextConverter x:Key="BooleanToToggleTextConverter" />
+            <conv:StringEqualsConverter x:Key="StringEquals" />
+            <conv:BoolToOpacityConverter x:Key="BoolToOpacity" />
+            <conv:EmptyStringToVisibilityConverter x:Key="EmptyStringToVisible" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

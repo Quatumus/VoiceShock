@@ -15,6 +15,7 @@ using Whisper.net;
 using Whisper.net.Ggml;
 using VoiceShock.Data;
 using VoiceShock.Models;
+using VoiceShock.Services;
 
 namespace VoiceShock.ViewModels;
 
@@ -159,6 +160,18 @@ public partial class ControlPanelViewModel : ViewModelBase
     private WhisperFactory? _factory;
     private MemoryStream? _waveStream;
 
+    // --- Word timer: triggers the shockers when a word has gone unspoken for its set duration ---
+    private System.Threading.Timer? _wordTimer;
+    private readonly object _wordTimerLock = new object();
+    private readonly Dictionary<int, WordTimerState> _wordTimerStates = new Dictionary<int, WordTimerState>();
+    private DateTime _listeningStartedAtUtc;
+
+    private class WordTimerState
+    {
+        public DateTime? LastSpokenAtUtc;
+        public DateTime? LastTriggeredAtUtc;
+    }
+
     [ObservableProperty]
     private ObservableCollection<WhisperModelOption> _models = new();
 
@@ -245,43 +258,45 @@ public partial class ControlPanelViewModel : ViewModelBase
     private void InitializeGpuDevices()
     {
         GpuDevices.Clear();
-        
+
         // Add CPU option
-        GpuDevices.Add(new GpuDevice 
-        { 
-            Name = "CPU", 
-            Type = "CPU", 
-            Vendor = "Generic", 
-            MemoryMB = 0, 
-            IsAvailable = true 
+        GpuDevices.Add(new GpuDevice
+        {
+            Name = "CPU",
+            Type = "CPU",
+            Vendor = "Generic",
+            MemoryMB = 0,
+            IsAvailable = true
         });
-        
-        // Try to detect Vulkan devices
-        try
+
+        // Enumerate real Vulkan devices
+        var vulkanDevices = Services.VulkanDeviceEnumerator.EnumerateDevices();
+        if (vulkanDevices.Count == 0)
         {
-            // This is a simplified detection - in a real implementation you'd use Vulkan API
-            // For now, we'll add common GPU options that users can select
-            GpuDevices.Add(new GpuDevice 
-            { 
-                Name = "Integrated Graphics", 
-                Type = "Integrated", 
-                Vendor = "AMD/Intel", 
-                MemoryMB = 1024, // Estimate
-                IsAvailable = true 
+            System.Console.WriteLine("[DEBUG_LOG] No Vulkan devices detected - only CPU processing is available");
+            GpuDevices.Add(new GpuDevice
+            {
+                Name = "Vulkan GPU (none found)",
+                Type = "Vulkan",
+                Vendor = "Unknown",
+                MemoryMB = 0,
+                IsAvailable = false
             });
-            
-            GpuDevices.Add(new GpuDevice 
-            { 
-                Name = "Discrete Graphics", 
-                Type = "Discrete", 
-                Vendor = "AMD/NVIDIA", 
-                MemoryMB = 4096, // Estimate
-                IsAvailable = true 
-            });
+            return;
         }
-        catch (Exception ex)
+
+        foreach (var device in vulkanDevices)
         {
-            System.Console.WriteLine($"[DEBUG_LOG] Error detecting GPU devices: {ex.Message}");
+            System.Console.WriteLine($"[DEBUG_LOG] Vulkan device {device.Index}: {device.Name} ({device.Type}, {device.Vendor}, {device.MemoryMB}MB)");
+            GpuDevices.Add(new GpuDevice
+            {
+                Name = device.Name,
+                Type = device.Type,
+                Vendor = device.Vendor,
+                MemoryMB = device.MemoryMB,
+                Index = device.Index,
+                IsAvailable = true
+            });
         }
     }
 
@@ -505,18 +520,28 @@ public partial class ControlPanelViewModel : ViewModelBase
             }
 
             _factory?.Dispose();
-            
-            // Create factory - automatic runtime selection will prioritize Vulkan if available
-            _factory = WhisperFactory.FromPath(modelPath);
-            
-            // Log which runtime is being used (for debugging)
+
+            var factoryOptions = new WhisperFactoryOptions();
             if (SelectedGpuOption == "Vulkan (GPU)")
             {
-                System.Console.WriteLine("[DEBUG_LOG] Attempting to use Vulkan GPU acceleration (automatic selection)");
+                factoryOptions.UseGpu = true;
+                factoryOptions.GpuDevice = SelectedGpuDevice?.Index >= 0 ? SelectedGpuDevice!.Index : 0;
+                System.Console.WriteLine($"[DEBUG_LOG] Using Vulkan GPU '{SelectedGpuDevice?.Name}' (device index {factoryOptions.GpuDevice})");
             }
             else
             {
-                System.Console.WriteLine("[DEBUG_LOG] Using CPU processing (automatic selection)");
+                factoryOptions.UseGpu = false;
+                System.Console.WriteLine("[DEBUG_LOG] Using CPU processing");
+            }
+            _factory = WhisperFactory.FromPath(modelPath, factoryOptions);
+
+            try
+            {
+                System.Console.WriteLine("[DEBUG_LOG] Loaded runtime info: " + WhisperFactory.GetRuntimeInfo());
+            }
+            catch (Exception ex)
+            {
+                System.Console.WriteLine($"[DEBUG_LOG] Failed to get runtime info: {ex.Message}");
             }
 
             _processor?.Dispose();
@@ -546,6 +571,12 @@ public partial class ControlPanelViewModel : ViewModelBase
             System.Console.WriteLine("[DEBUG_LOG] Audio device unpaused.");
             IsTranscribing = true;
             TranscriptionText = "Listening...\n";
+
+            // Start tracking words on timers for this listening session
+            ResetWordTimers();
+            _wordTimer?.Dispose();
+            _wordTimer = new System.Threading.Timer(WordTimerTick, null, 1000, 1000);
+            System.Console.WriteLine("[DEBUG_LOG] Word timer started (checks every 1s)");
         }
         catch (Exception ex)
         {
@@ -684,6 +715,7 @@ public partial class ControlPanelViewModel : ViewModelBase
         }
 
         IsTranscribing = false;
+        StopWordTimer();
     }
 
     private async Task CheckWordsAndActivateShockers(string transcribedText)
@@ -700,47 +732,51 @@ public partial class ControlPanelViewModel : ViewModelBase
                 return;
             }
 
-            // Load enabled shockers from database
-            var enabledShockers = db.Settings
-                .Where(s => s.Key.StartsWith("ShockerState_") && s.Value == "True")
-                .ToList();
-
-            if (!enabledShockers.Any())
-            {
-                System.Console.WriteLine("[DEBUG_LOG] No enabled shockers found");
-                return;
-            }
-
-            // Convert enabled shocker settings to shocker IDs
-            var enabledShockerIds = enabledShockers
-                .Select(s => s.Key.Replace("ShockerState_", ""))
-                .ToList();
-
-            System.Console.WriteLine($"[DEBUG_LOG] Found {enabledShockerIds.Count} enabled shockers: {string.Join(", ", enabledShockerIds)}");
-
             // Check if any word matches the transcribed text (case-insensitive)
             var transcribedTextLower = transcribedText.ToLower();
             var matchedWords = words.Where(w => transcribedTextLower.Contains(w.Text.ToLower())).ToList();
 
-            if (matchedWords.Any())
-            {
-                System.Console.WriteLine($"[DEBUG_LOG] Word matches found: {string.Join(", ", matchedWords.Select(w => w.Text))}");
-                System.Console.WriteLine($"[DEBUG_LOG] Activating {enabledShockerIds.Count} enabled shockers");
-
-                // Use the first matched word's duration and intensity
-                var triggerWord = matchedWords.First();
-                System.Console.WriteLine($"[DEBUG_LOG] Using word '{triggerWord.Text}' - Duration: {triggerWord.Duration}ms, Intensity: {triggerWord.Intensity}");
-
-                // Activate all enabled shockers with word-specific settings
-                foreach (var shockerId in enabledShockerIds)
-                {
-                    await ActivateShocker(shockerId, triggerWord.Duration, triggerWord.Intensity, triggerWord.Text);
-                }
-            }
-            else
+            if (!matchedWords.Any())
             {
                 System.Console.WriteLine($"[DEBUG_LOG] No word matches found in: '{transcribedText}'");
+                return;
             }
+
+            System.Console.WriteLine($"[DEBUG_LOG] Word matches found: {string.Join(", ", matchedWords.Select(w => w.Text))}");
+
+            // Reset the timer for every matched word that has a timer enabled
+            foreach (var timedWord in matchedWords.Where(w => w.TimerEnabled))
+            {
+                ResetWordTimer(timedWord.Id, DateTime.UtcNow);
+                System.Console.WriteLine($"[DEBUG_LOG] Word '{timedWord.Text}' was spoken - its timer was reset");
+            }
+
+            // Load enabled shockers from database
+            var enabledShockerIds = db.Settings
+                .Where(s => s.Key.StartsWith("ShockerState_") && s.Value == "True")
+                .Select(s => s.Key.Replace("ShockerState_", ""))
+                .ToList();
+
+            // Use the first matched word's duration and intensity
+            var triggerWord = matchedWords.First();
+            var triggerWords = matchedWords.Select(w => w.Text).ToList();
+            System.Console.WriteLine($"[DEBUG_LOG] Using word '{triggerWord.Text}' - Duration: {triggerWord.Duration}ms, Intensity: {triggerWord.Intensity}");
+
+            if (!enabledShockerIds.Any())
+            {
+                System.Console.WriteLine("[DEBUG_LOG] No enabled shockers found - match shown in toast only");
+                // Still report the match in a single toast (nothing to activate)
+                ToastService.ShowActivation(ActionType.Shock, triggerWords, triggerWord.Duration, triggerWord.Intensity, 0, 0);
+                return;
+            }
+
+            System.Console.WriteLine($"[DEBUG_LOG] Found {enabledShockerIds.Count} enabled shockers: {string.Join(", ", enabledShockerIds)}");
+            System.Console.WriteLine($"[DEBUG_LOG] Activating {enabledShockerIds.Count} enabled shockers");
+
+            // Activate all enabled shockers with the first matched word's settings;
+            // the single toast (word(s) + action + duration + intensity + result)
+            // is shown inside TriggerShockersAsync once the API outcome is known
+            await TriggerShockersAsync(triggerWords, triggerWord.Duration, triggerWord.Intensity, enabledShockerIds);
         }
         catch (Exception ex)
         {
@@ -748,7 +784,17 @@ public partial class ControlPanelViewModel : ViewModelBase
         }
     }
 
-    private async Task ActivateShocker(string shockerId, int duration, int intensity, string triggerWord)
+    /// <summary>
+    /// Result of a single OpenShock activation attempt.
+    /// </summary>
+    private readonly record struct ShockerActivation(bool Success, string? Error);
+
+    /// <summary>
+    /// Activates a single shocker via the OpenShock API and reports the actual
+    /// API outcome (success or the specific error that was returned) instead
+    /// of logging it to the console only.
+    /// </summary>
+    private async Task<ShockerActivation> ActivateShockerAsync(string shockerId, int duration, int intensity, string triggerWord)
     {
         try
         {
@@ -770,19 +816,152 @@ public partial class ControlPanelViewModel : ViewModelBase
 
             var response = await OpenShockClient.ApiClient.ControlShocker(controlRequest);
 
-            if (response.IsT0)
-            {
-                System.Console.WriteLine($"[DEBUG_LOG] Successfully activated shocker {shockerId} - Triggered by: {triggerWord} - Duration: {duration}ms, Intensity: {intensity}");
-            }
-            else if (response.IsT1)
-            {
-                var errorType = response.AsT1.Value;
-                System.Console.WriteLine($"[DEBUG_LOG] Error activating shocker {shockerId}: {errorType.GetType().Name}");
-            }
+            return response.Match(
+                _ => new ShockerActivation(true, null),
+                _ => new ShockerActivation(false, "Shocker not found or no access"),
+                _ => new ShockerActivation(false, "Shocker is paused"),
+                _ => new ShockerActivation(false, "No permission for this shocker"),
+                _ => new ShockerActivation(false, "OpenShock token invalid or expired"));
         }
         catch (Exception ex)
         {
             System.Console.WriteLine($"[DEBUG_LOG] Exception activating shocker {shockerId}: {ex.Message}");
+            return new ShockerActivation(false, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Activates every given shocker with the trigger word's settings and shows a
+    /// single toast reporting the whole event: the matched word(s), the action
+    /// type, the configured duration and intensity, and the overall OpenShock
+    /// API outcome (how many shockers activated, plus the first error when
+    /// anything failed). Safe to call from any thread: ToastService marshals
+    /// the window work to the UI thread.
+    /// </summary>
+    private async Task TriggerShockersAsync(IEnumerable<string> triggerWords, int duration, int intensity,
+        IReadOnlyCollection<string> shockerIds, string? context = null)
+    {
+        // The first matched word's settings drive the activation
+        var triggerWord = triggerWords.First();
+
+        var activatedCount = 0;
+        string? firstError = null;
+
+        foreach (var shockerId in shockerIds)
+        {
+            var result = await ActivateShockerAsync(shockerId, duration, intensity, triggerWord);
+
+            if (result.Success)
+            {
+                activatedCount++;
+                System.Console.WriteLine($"[DEBUG_LOG] Successfully activated shocker {shockerId} - Triggered by: {triggerWord} - Duration: {duration}ms, Intensity: {intensity}");
+            }
+            else
+            {
+                System.Console.WriteLine($"[DEBUG_LOG] Error activating shocker {shockerId} - Triggered by: {triggerWord}: {result.Error}");
+                firstError ??= result.Error;
+            }
+        }
+
+        System.Console.WriteLine(
+            $"[DEBUG_LOG] Activation summary for '{triggerWord}': {activatedCount} of {shockerIds.Count} shockers activated"
+            + (firstError is null ? string.Empty : $", first error: {firstError}"));
+
+        ToastService.ShowActivation(ActionType.Shock, triggerWords, duration, intensity, activatedCount, shockerIds.Count, firstError, context);
+    }
+
+    /// <summary>
+    /// Resets all word-timer state and (re)starts the baseline for the listening session.
+    /// </summary>
+    private void ResetWordTimers()
+    {
+        lock (_wordTimerLock)
+        {
+            _wordTimerStates.Clear();
+            _listeningStartedAtUtc = DateTime.UtcNow;
+        }
+    }
+
+    /// <summary>
+    /// Returns the timer state for the given word, creating it if it doesn't exist yet.
+    /// </summary>
+    private WordTimerState GetOrCreateWordTimerState(int wordId)
+    {
+        lock (_wordTimerLock)
+        {
+            if (!_wordTimerStates.ContainsKey(wordId))
+            {
+                _wordTimerStates[wordId] = new WordTimerState();
+            }
+            return _wordTimerStates[wordId];
+        }
+    }
+
+    /// <summary>
+    /// Records that the given word was just spoken, clearing its "triggered" flag so the
+    /// timer can re-arm for the next period of silence.
+    /// </summary>
+    private void ResetWordTimer(int wordId, DateTime spokenAtUtc)
+    {
+        var state = GetOrCreateWordTimerState(wordId);
+        state.LastSpokenAtUtc = spokenAtUtc;
+        state.LastTriggeredAtUtc = null;
+    }
+
+    /// <summary>
+    /// Runs on a background timer thread once per second while transcribing.
+    /// For each enabled word that has a timer enabled, triggers the shockers when the
+    /// word has gone unspoken for longer than its configured duration. The trigger re-arms
+    /// after each firing so a word that stays unspoken keeps triggering on every period.
+    /// </summary>
+    private void WordTimerTick(object? state)
+    {
+        if (!IsTranscribing) return;
+
+        try
+        {
+            using var db = new AppDbContext();
+            var timedWords = db.Words.Where(w => w.Enabled && w.TimerEnabled).ToList();
+            if (!timedWords.Any()) return;
+
+            var enabledShockerIds = db.Settings
+                .Where(s => s.Key.StartsWith("ShockerState_") && s.Value == "True")
+                .Select(s => s.Key.Replace("ShockerState_", ""))
+                .ToList();
+
+            if (!enabledShockerIds.Any()) return;
+
+            var now = DateTime.UtcNow;
+
+            foreach (var word in timedWords)
+            {
+                var timerState = GetOrCreateWordTimerState(word.Id);
+
+                // The reference point is the most recent of: when the word was last spoken
+                // (session start if never), or when the timer last triggered.
+                var reference = timerState.LastSpokenAtUtc ?? _listeningStartedAtUtc;
+                if (timerState.LastTriggeredAtUtc.HasValue && timerState.LastTriggeredAtUtc.Value > reference)
+                {
+                    reference = timerState.LastTriggeredAtUtc.Value;
+                }
+
+                var secondsSince = (now - reference).TotalSeconds;
+                if (secondsSince >= word.TimerSeconds)
+                {
+                    System.Console.WriteLine($"[DEBUG_LOG] Word '{word.Text}' not spoken for {secondsSince:F0}s (limit {word.TimerSeconds}s) - triggering shockers");
+
+                    _ = TriggerShockersAsync(new[] { word.Text }, word.Duration, word.Intensity, enabledShockerIds,
+                        $"Unspoken for {secondsSince:F0}s");
+
+                    // Re-arm: the word keeps triggering on every period while it stays unspoken.
+                    // Speaking it again (ResetWordTimer) clears this and restarts the countdown.
+                    timerState.LastTriggeredAtUtc = now;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Console.WriteLine($"[DEBUG_LOG] Error in WordTimerTick: {ex.Message}");
         }
     }
 
@@ -815,6 +994,13 @@ public partial class ControlPanelViewModel : ViewModelBase
         }
 
         IsTranscribing = false;
+        StopWordTimer();
+    }
+
+    private void StopWordTimer()
+    {
+        _wordTimer?.Dispose();
+        _wordTimer = null;
     }
 
     protected override void OnDispose()

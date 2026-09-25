@@ -4,6 +4,7 @@ using Avalonia.Data.Core;
 using Avalonia.Data.Core.Plugins;
 using System.Linq;
 using Avalonia.Markup.Xaml;
+using Microsoft.EntityFrameworkCore;
 using VoiceShock.Data;
 using VoiceShock.ViewModels;
 using VoiceShock.Views;
@@ -54,6 +55,30 @@ public partial class App : Application
             {
                 // General ensuring it's created
                 db.Database.EnsureCreated();
+            }
+        }
+
+        // Additive migration: databases created before the word-timer feature
+        // are missing the new Words columns. Add them without dropping existing data.
+        using (var db = new AppDbContext())
+        {
+            var columns = db.Database
+                .SqlQueryRaw<string>("SELECT name FROM pragma_table_info('Words')")
+                .AsEnumerable()
+                .Select(c => c?.ToLowerInvariant())
+                .ToHashSet();
+
+            if (columns.Count > 0)
+            {
+                if (!columns.Contains("timerenabled"))
+                {
+                    db.Database.ExecuteSqlRaw("ALTER TABLE Words ADD COLUMN TimerEnabled INTEGER NOT NULL DEFAULT 0");
+                }
+
+                if (!columns.Contains("timerseconds"))
+                {
+                    db.Database.ExecuteSqlRaw("ALTER TABLE Words ADD COLUMN TimerSeconds INTEGER NOT NULL DEFAULT 60");
+                }
             }
         }
     }

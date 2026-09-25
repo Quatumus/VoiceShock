@@ -6,42 +6,152 @@
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="VoiceShock.Views.WordManagementView"
              x:DataType="vm:WordManagementViewModel">
-    <Grid RowDefinitions="Auto, *">
-        <!-- Add Word Form -->
-        <Border Grid.Row="0" Margin="10" Padding="10" Background="{DynamicResource AppForegroundBrush}" CornerRadius="5">
-            <StackPanel Spacing="10">
-                <TextBlock Text="Add New Word" FontWeight="Bold" FontSize="16"/>
-                <Grid ColumnDefinitions="*, Auto, Auto, Auto, Auto">
-                    <TextBox Grid.Column="0" Text="{Binding NewWordText}" Watermark="Word/Phrase" Margin="0,0,5,0"/>
-                    <NumericUpDown Grid.Column="1" Value="{Binding NewWordDuration}" Minimum="0" Maximum="30000" Increment="100" Watermark="Duration" Margin="0,0,5,0" Width="140"/>
-                    <NumericUpDown Grid.Column="2" Value="{Binding NewWordIntensity}" Minimum="0" Maximum="100" Watermark="Intensity" Margin="0,0,5,0" Width="130"/>
-                    <Button Grid.Column="3" Content="Add" Command="{Binding AddWordCommand}" Classes="accent"/>
+    <Grid RowDefinitions="Auto, Auto, *">
+        <!-- Page header -->
+        <Grid Grid.Row="0" Margin="20,20,20,0" ColumnDefinitions="*, Auto">
+            <StackPanel Spacing="3">
+                <TextBlock Text="Words" Classes="PageTitle"/>
+                <TextBlock Text="Trigger shockers when these words are spoken." Classes="PageSubtitle"/>
+            </StackPanel>
+            <Border Grid.Column="1" Classes="Chip" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding WordCount, StringFormat='{}{0}'}" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="words" FontSize="12" Foreground="{DynamicResource AppMutedBrush}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Add word form -->
+        <Border Grid.Row="1" Classes="Card" Margin="20,16,20,0" Padding="16">
+            <StackPanel Spacing="14">
+                <TextBlock Text="New Word" FontSize="14" FontWeight="SemiBold"/>
+
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding NewWordText}"
+                             Watermark="Word or phrase, e.g. duck"
+                             Margin="0,0,10,0"/>
+                    <Button Grid.Column="1"
+                            Classes="accent"
+                            Content="Add Word"
+                            Command="{Binding AddWordCommand}"
+                            Padding="22,0"
+                            VerticalAlignment="Center"/>
+                </Grid>
+
+                <Grid ColumnDefinitions="*, *">
+                    <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,12,0">
+                        <TextBlock Text="Duration (ms)" Classes="FieldLabel"/>
+                        <NumericUpDown Value="{Binding NewWordDuration}"
+                                       Minimum="0" Maximum="30000" Increment="100"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+                        <TextBlock Text="Intensity (0-100)" Classes="FieldLabel"/>
+                        <NumericUpDown Value="{Binding NewWordIntensity}"
+                                       Minimum="0" Maximum="100"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto, Auto, *, Auto">
+                    <ToggleSwitch Grid.Column="0"
+                                  IsChecked="{Binding NewWordTimerEnabled}"
+                                  VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1"
+                               Text="Trigger when unspoken for"
+                               Classes="FieldLabel"
+                               Margin="10,0,10,0"
+                               VerticalAlignment="Center"/>
+                    <NumericUpDown Grid.Column="2"
+                                   Value="{Binding NewWordTimerSeconds}"
+                                   Minimum="1" Maximum="86400" Increment="5"
+                                   VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="3"
+                               Text="seconds"
+                               Classes="FieldLabel"
+                               Margin="10,0,0,0"
+                               VerticalAlignment="Center"/>
                 </Grid>
             </StackPanel>
         </Border>
 
-        <!-- Words List -->
-        <ListBox Grid.Row="1" ItemsSource="{Binding Words}" Margin="10">
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <Grid ColumnDefinitions="Auto, *, Auto, Auto, Auto">
-                        <CheckBox Grid.Column="0" IsChecked="{Binding Enabled}" Margin="0,0,10,0"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Text}" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
-                            <TextBlock Text="Dur: " Foreground="Gray"/>
-                            <TextBlock Text="{Binding Duration}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
-                            <TextBlock Text="Int: " Foreground="Gray"/>
-                            <TextBlock Text="{Binding Intensity}"/>
-                        </StackPanel>
-                        <Button Grid.Column="4" Content="Remove" 
-                                Command="{Binding $parent[ListBox].((vm:WordManagementViewModel)DataContext).RemoveWordCommand}"
-                                CommandParameter="{Binding}"
-                                Foreground="Red"/>
-                    </Grid>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <!-- Words list -->
+        <Grid Grid.Row="2" Margin="20,16,20,20">
+            <ScrollViewer>
+                <ItemsControl ItemsSource="{Binding Words}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Classes="Card"
+                                    Padding="14,12"
+                                    Margin="0,0,0,8"
+                                    Opacity="{Binding Enabled, Converter={StaticResource BoolToOpacity}}">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="Auto, *, Auto">
+                                        <ToggleSwitch Grid.Column="0"
+                                                      IsChecked="{Binding Enabled}"
+                                                      Margin="0,0,14,0"
+                                                      VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding Text}"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"/>
+                                        <Button Grid.Column="2"
+                                                Classes="Remove"
+                                                Content="Remove"
+                                                VerticalAlignment="Center"
+                                                Command="{Binding $parent[ItemsControl].((vm:WordManagementViewModel)DataContext).RemoveWordCommand}"
+                                                CommandParameter="{Binding}"/>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="Auto, Auto, *"
+                                          IsEnabled="{Binding Enabled}">
+                                        <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,20,0">
+                                            <TextBlock Text="Duration (ms)" Classes="FieldLabel"/>
+                                            <NumericUpDown Value="{Binding Duration}"
+                                                           Minimum="0" Maximum="30000" Increment="100"
+                                                           Width="110"
+                                                           HorizontalAlignment="Left"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,20,0">
+                                            <TextBlock Text="Intensity" Classes="FieldLabel"/>
+                                            <NumericUpDown Value="{Binding Intensity}"
+                                                           Minimum="0" Maximum="100"
+                                                           Width="80"
+                                                           HorizontalAlignment="Left"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock Text="Timer" Classes="FieldLabel"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <ToggleSwitch IsChecked="{Binding TimerEnabled}"/>
+                                                <NumericUpDown Value="{Binding TimerSeconds}"
+                                                               Minimum="1" Maximum="86400" Increment="5"
+                                                               Width="90"
+                                                               IsEnabled="{Binding TimerEnabled}"/>
+                                                <TextBlock Text="seconds" Classes="FieldLabel" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Empty state -->
+            <StackPanel IsVisible="{Binding IsWordsEmpty}"
+                        Spacing="6"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center">
+                <TextBlock Text="No words yet"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"/>
+                <TextBlock Text="Add your first trigger word above."
+                           Classes="PageSubtitle"
+                           HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>

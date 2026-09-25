@@ -1,0 +1,67 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="VoiceShock.Views.ToastWindow"
+        Title="VoiceShock"
+        Icon="/Assets/logo.ico"
+        Width="440"
+        SizeToContent="Height"
+        WindowStartupLocation="Manual"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        ShowActivated="False"
+        SystemDecorations="None"
+        Background="Transparent">
+
+    <!-- Outer margin leaves room for the drop shadow, which is drawn onto the
+         window's transparent background so only the rounded card is visible. -->
+    <Border x:Name="CardRoot"
+            Margin="26"
+            CornerRadius="16"
+            Background="#1B1D1E"
+            BorderBrush="#E14A6D"
+            BorderThickness="2"
+            Opacity="0">
+        <Border.Effect>
+            <DropShadowEffect OffsetX="0"
+                              OffsetY="0"
+                              BlurRadius="22"
+                              Opacity="0.55"
+                              Color="Black"/>
+        </Border.Effect>
+
+        <StackPanel Margin="24,18,24,20" Spacing="10">
+            <StackPanel Orientation="Horizontal"
+                        Spacing="10"
+                        HorizontalAlignment="Center">
+                <TextBlock x:Name="HeaderIcon"
+                           Text="⚡"
+                           FontSize="24"
+                           Foreground="#E14A6D"
+                           VerticalAlignment="Center"/>
+                <TextBlock x:Name="HeaderTitle"
+                           Text="SHOCK"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="#E14A6D"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <TextBlock x:Name="MatchedWordText"
+                       Text="matched word"
+                       FontSize="32"
+                       FontWeight="Bold"
+                       Foreground="#FFFFFF"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"/>
+
+            <TextBlock x:Name="FooterText"
+                       Text="1000ms • 50% • 1 shocker activated"
+                       FontSize="13"
+                       Foreground="#9AA0A6"
+                       HorizontalAlignment="Center"/>
+        </StackPanel>
+    </Border>
+</Window>
