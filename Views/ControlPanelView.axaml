@@ -66,6 +66,17 @@
                         </ComboBox>
                     </StackPanel>
 
+                    <Grid ColumnDefinitions="Auto, *">
+                        <ToggleSwitch Grid.Column="0"
+                                      IsChecked="{Binding NotificationsEnabled}"
+                                      VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="Notifications"
+                                   Classes="FieldLabel"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+
                     <Button Classes="accent"
                             Command="{Binding ToggleTranscriptionCommand}"
                             Content="{Binding IsTranscribing, Converter={StaticResource TranscriptionButtonConverter}}"

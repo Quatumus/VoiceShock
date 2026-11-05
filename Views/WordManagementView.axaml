@@ -41,14 +41,46 @@
 
                 <Grid ColumnDefinitions="*, *">
                     <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,12,0">
-                        <TextBlock Text="Duration (ms)" Classes="FieldLabel"/>
+                        <TextBlock Text="Action" Classes="FieldLabel"/>
+                        <ComboBox ItemsSource="{Binding ActionOptions}"
+                                  SelectedItem="{Binding NewWordAction}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+                        <TextBlock Text="Warning Action (first trigger)" Classes="FieldLabel"/>
+                        <ComboBox ItemsSource="{Binding WarningActionOptions}"
+                                  SelectedItem="{Binding NewWordWarningAction}"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="*, *">
+                    <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,12,0">
+                        <TextBlock Text="Action Duration (ms)" Classes="FieldLabel"/>
                         <NumericUpDown Value="{Binding NewWordDuration}"
                                        Minimum="0" Maximum="30000" Increment="100"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
-                        <TextBlock Text="Intensity (0-100)" Classes="FieldLabel"/>
+                        <TextBlock Text="Action Intensity (0-100)" Classes="FieldLabel"/>
                         <NumericUpDown Value="{Binding NewWordIntensity}"
                                        Minimum="0" Maximum="100"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="*, *, *"
+                      IsVisible="{Binding NewWordWarningActive}">
+                    <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,12,0">
+                        <TextBlock Text="Warning Duration (ms)" Classes="FieldLabel"/>
+                        <NumericUpDown Value="{Binding NewWordWarningDuration}"
+                                       Minimum="0" Maximum="30000" Increment="100"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,12,0">
+                        <TextBlock Text="Warning Intensity (0-100)" Classes="FieldLabel"/>
+                        <NumericUpDown Value="{Binding NewWordWarningIntensity}"
+                                       Minimum="0" Maximum="100"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Text="Warning Cooldown (s)" Classes="FieldLabel"/>
+                        <NumericUpDown Value="{Binding NewWordWarningCooldownSeconds}"
+                                       Minimum="0" Maximum="86400" Increment="1"/>
                     </StackPanel>
                 </Grid>
 
@@ -104,34 +136,74 @@
                                                 CommandParameter="{Binding}"/>
                                     </Grid>
 
-                                    <Grid ColumnDefinitions="Auto, Auto, *"
-                                          IsEnabled="{Binding Enabled}">
-                                        <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,20,0">
-                                            <TextBlock Text="Duration (ms)" Classes="FieldLabel"/>
-                                            <NumericUpDown Value="{Binding Duration}"
-                                                           Minimum="0" Maximum="30000" Increment="100"
-                                                           Width="110"
-                                                           HorizontalAlignment="Left"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,20,0">
-                                            <TextBlock Text="Intensity" Classes="FieldLabel"/>
-                                            <NumericUpDown Value="{Binding Intensity}"
-                                                           Minimum="0" Maximum="100"
-                                                           Width="80"
-                                                           HorizontalAlignment="Left"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="4">
-                                            <TextBlock Text="Timer" Classes="FieldLabel"/>
-                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <ToggleSwitch IsChecked="{Binding TimerEnabled}"/>
-                                                <NumericUpDown Value="{Binding TimerSeconds}"
-                                                               Minimum="1" Maximum="86400" Increment="5"
-                                                               Width="90"
-                                                               IsEnabled="{Binding TimerEnabled}"/>
-                                                <TextBlock Text="seconds" Classes="FieldLabel" VerticalAlignment="Center"/>
+                                    <StackPanel Spacing="8"
+                                                    IsEnabled="{Binding Enabled}">
+                                        <Grid ColumnDefinitions="Auto, Auto, *">
+                                            <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,20,0">
+                                                <TextBlock Text="Action Duration (ms)" Classes="FieldLabel"/>
+                                                <NumericUpDown Value="{Binding Duration}"
+                                                               Minimum="0" Maximum="30000" Increment="100"
+                                                               Width="140"
+                                                               HorizontalAlignment="Left"/>
                                             </StackPanel>
-                                        </StackPanel>
-                                    </Grid>
+                                            <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,20,0">
+                                                <TextBlock Text="Action Intensity (0-100)" Classes="FieldLabel"/>
+                                                <NumericUpDown Value="{Binding Intensity}"
+                                                               Minimum="0" Maximum="100"
+                                                               Width="140"
+                                                               HorizontalAlignment="Left"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Spacing="4">
+                                                <TextBlock Text="Timer" Classes="FieldLabel"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                    <ToggleSwitch IsChecked="{Binding TimerEnabled}"/>
+                                                    <NumericUpDown Value="{Binding TimerSeconds}"
+                                                                   Minimum="1" Maximum="86400" Increment="5"
+                                                                   Width="140"
+                                                                   IsEnabled="{Binding TimerEnabled}"/>
+                                                    <TextBlock Text="seconds" Classes="FieldLabel" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid ColumnDefinitions="Auto, Auto, *">
+                                            <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,12,0">
+                                                <TextBlock Text="Action" Classes="FieldLabel"/>
+                                                <ComboBox ItemsSource="{Binding $parent[ItemsControl].((vm:WordManagementViewModel)DataContext).ActionOptions}"
+                                                          SelectedItem="{Binding Action}"
+                                                          Width="120"
+                                                          HorizontalAlignment="Left"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,20,0">
+                                                <TextBlock Text="Warning Action" Classes="FieldLabel"/>
+                                                <ComboBox ItemsSource="{Binding $parent[ItemsControl].((vm:WordManagementViewModel)DataContext).WarningActionOptions}"
+                                                          SelectedItem="{Binding WarningAction}"
+                                                          Width="120"
+                                                          HorizontalAlignment="Left"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Spacing="4">
+                                                <TextBlock Text="Warning Details" Classes="FieldLabel"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                                            IsEnabled="{Binding WarningActive}">
+                                                    <NumericUpDown Value="{Binding WarningDuration}"
+                                                                   Minimum="0" Maximum="30000" Increment="100"
+                                                                   Width="140"
+                                                                   HorizontalAlignment="Left"/>
+                                                    <TextBlock Text="ms" Classes="FieldLabel" VerticalAlignment="Center"/>
+                                                    <NumericUpDown Value="{Binding WarningIntensity}"
+                                                                   Minimum="0" Maximum="100"
+                                                                   Width="140"
+                                                                   HorizontalAlignment="Left"/>
+                                                    <TextBlock Text="%" Classes="FieldLabel" VerticalAlignment="Center"/>
+                                                    <NumericUpDown Value="{Binding WarningCooldownSeconds}"
+                                                                   Minimum="0" Maximum="86400" Increment="1"
+                                                                   Width="140"
+                                                                   HorizontalAlignment="Left"/>
+                                                    <TextBlock Text="s cooldown" Classes="FieldLabel" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>

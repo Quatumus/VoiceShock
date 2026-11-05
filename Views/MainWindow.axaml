@@ -8,7 +8,7 @@
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/logo.ico"
         Title="VoiceShock"
-        Width="950" Height="650" MinWidth="800" MinHeight="500">
+        Width="1080" Height="650" MinWidth="1080" MinHeight="500">
     <Design.DataContext>
         <vm:MainWindowViewModel/>
     </Design.DataContext>

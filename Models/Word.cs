@@ -15,6 +15,11 @@ public class Word : INotifyPropertyChanged
     private int _intensity;
     private bool _timerEnabled;
     private int _timerSeconds = 60;
+    private ActionType _action = ActionType.Shock;
+    private WarningActionType _warningAction = WarningActionType.None;
+    private int _warningDuration = 1000;
+    private int _warningIntensity = 50;
+    private int _warningCooldownSeconds = 10;
 
     [Key]
     public int Id { get; set; }
@@ -92,6 +97,96 @@ public class Word : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// The main action the word triggers when it fires: a shock, a vibration,
+    /// or a sound (beep) on the enabled shockers.
+    /// </summary>
+    public ActionType Action
+    {
+        get => _action;
+        set
+        {
+            if (SetProperty(ref _action, value))
+            {
+                SaveToDatabase();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The warning action played when the word fires for the first time in a
+    /// listening session; <see cref="WarningActionType.None"/> disables the
+    /// warning so the main action fires immediately. The warning has its own
+    /// <see cref="WarningDuration"/>, <see cref="WarningIntensity"/> and
+    /// <see cref="WarningCooldownSeconds"/> and does not reuse the main
+    /// action's duration and intensity.
+    /// </summary>
+    public WarningActionType WarningAction
+    {
+        get => _warningAction;
+        set
+        {
+            if (SetProperty(ref _warningAction, value))
+            {
+                OnPropertyChanged(nameof(WarningActive));
+                SaveToDatabase();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The duration (in milliseconds) of the warning action.
+    /// </summary>
+    public int WarningDuration
+    {
+        get => _warningDuration;
+        set
+        {
+            if (SetProperty(ref _warningDuration, value))
+            {
+                SaveToDatabase();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The intensity (0-100) of the warning action.
+    /// </summary>
+    public int WarningIntensity
+    {
+        get => _warningIntensity;
+        set
+        {
+            if (SetProperty(ref _warningIntensity, value))
+            {
+                SaveToDatabase();
+            }
+        }
+    }
+
+    /// <summary>
+    /// How long (in seconds) the warning countdown runs after a warning fires.
+    /// Each trigger while it is running fires the main action and restarts the
+    /// countdown; once it has elapsed, the next trigger fires the warning again.
+    /// </summary>
+    public int WarningCooldownSeconds
+    {
+        get => _warningCooldownSeconds;
+        set
+        {
+            if (SetProperty(ref _warningCooldownSeconds, value))
+            {
+                SaveToDatabase();
+            }
+        }
+    }
+
+    /// <summary>
+    /// True when a warning action is configured (anything other than
+    /// <see cref="WarningActionType.None"/>).
+    /// </summary>
+    public bool WarningActive => _warningAction != WarningActionType.None;
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
@@ -144,6 +239,11 @@ public class Word : INotifyPropertyChanged
             db.Entry(saved).Property(nameof(Intensity)).CurrentValue = Intensity;
             db.Entry(saved).Property(nameof(TimerEnabled)).CurrentValue = TimerEnabled;
             db.Entry(saved).Property(nameof(TimerSeconds)).CurrentValue = TimerSeconds;
+            db.Entry(saved).Property(nameof(Action)).CurrentValue = Action;
+            db.Entry(saved).Property(nameof(WarningAction)).CurrentValue = WarningAction;
+            db.Entry(saved).Property(nameof(WarningDuration)).CurrentValue = WarningDuration;
+            db.Entry(saved).Property(nameof(WarningIntensity)).CurrentValue = WarningIntensity;
+            db.Entry(saved).Property(nameof(WarningCooldownSeconds)).CurrentValue = WarningCooldownSeconds;
             db.SaveChanges();
         }
         catch (Exception ex)

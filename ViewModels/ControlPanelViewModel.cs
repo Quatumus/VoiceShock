@@ -60,6 +60,37 @@ public partial class ControlPanelViewModel : ViewModelBase
     [ObservableProperty]
     private bool _showGpuDeviceSelection;
 
+    [ObservableProperty]
+    private bool _notificationsEnabled = true;
+
+    partial void OnNotificationsEnabledChanged(bool value)
+    {
+        ToastService.Enabled = value;
+
+        using var db = new Data.AppDbContext();
+        var setting = db.Settings.FirstOrDefault(s => s.Key == "NotificationsEnabled");
+        if (setting == null)
+        {
+            db.Settings.Add(new Setting { Key = "NotificationsEnabled", Value = value.ToString() });
+        }
+        else
+        {
+            setting.Value = value.ToString();
+        }
+        db.SaveChanges();
+    }
+
+    private void LoadNotificationsSetting()
+    {
+        using var db = new Data.AppDbContext();
+        var setting = db.Settings.FirstOrDefault(s => s.Key == "NotificationsEnabled");
+        if (setting != null && bool.TryParse(setting.Value, out var enabled))
+        {
+            NotificationsEnabled = enabled;
+        }
+        ToastService.Enabled = NotificationsEnabled;
+    }
+
     partial void OnSelectedDeviceChanged(MicrophoneDevice? value)
     {
         if (value == null) return;
@@ -170,6 +201,38 @@ public partial class ControlPanelViewModel : ViewModelBase
     {
         public DateTime? LastSpokenAtUtc;
         public DateTime? LastTriggeredAtUtc;
+
+        /// <summary>
+        /// When the warning countdown last (re)started for this word. Null
+        /// until the first warning fires; every trigger while the countdown
+        /// is running restarts it, and once it elapses the next trigger
+        /// fires the warning again.
+        /// </summary>
+        public DateTime? WarningAtUtc;
+    }
+
+    /// <summary>
+    /// The action a single word fires on one trigger: either its configured
+    /// warning action (first trigger, or the previous warning countdown has
+    /// elapsed) or its main action (warning countdown still running, or no
+    /// warning configured). Each carries the duration and
+    /// intensity that action is configured with, so a warning uses its own
+    /// values rather than the main action's.
+    /// </summary>
+    private readonly struct WordTriggerDecision
+    {
+        public WordTriggerDecision(ActionType action, int durationMs, int intensity, bool isWarning)
+        {
+            Action = action;
+            DurationMs = durationMs;
+            Intensity = intensity;
+            IsWarning = isWarning;
+        }
+
+        public ActionType Action { get; }
+        public int DurationMs { get; }
+        public int Intensity { get; }
+        public bool IsWarning { get; }
     }
 
     [ObservableProperty]
@@ -199,6 +262,9 @@ public partial class ControlPanelViewModel : ViewModelBase
         // Initialize GPU devices
         InitializeGpuDevices();
         LoadSavedGpuDeviceSelection();
+
+        // Load notification preference
+        LoadNotificationsSetting();
 
         BuildModels();
         RefreshInstalledModels();
@@ -495,6 +561,15 @@ public partial class ControlPanelViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Starts a transcription session. Used by the tray menu, which may
+    /// trigger it while the control panel page was never opened.
+    /// </summary>
+    public Task StartTranscription()
+    {
+        return StartTranscriptionAsync();
+    }
+
     private async Task StartTranscriptionAsync()
     {
         if (SelectedDevice == null || _sdl == null) return;
@@ -718,6 +793,52 @@ public partial class ControlPanelViewModel : ViewModelBase
         StopWordTimer();
     }
 
+    /// <summary>
+    /// Decides what the given word fires on this trigger and advances its
+    /// warning state:
+    ///   - no warning action configured → the main action;
+    ///   - warning configured, none pending → the warning action (with the
+    ///     warning's own duration and intensity), and the countdown starts now;
+    ///   - warning configured and still counting → the main action fires and
+    ///     the countdown restarts from the beginning;
+    ///   - warning configured and the countdown has elapsed → the warning
+    ///     fires again and the countdown starts over.
+    /// </summary>
+    private WordTriggerDecision DecideWordAction(Word word, DateTime nowUtc)
+    {
+        if (word.WarningAction == WarningActionType.None)
+        {
+            return new WordTriggerDecision(word.Action, word.Duration, word.Intensity, false);
+        }
+
+        var state = GetOrCreateWordTimerState(word.Id);
+        var cooldown = TimeSpan.FromSeconds(Math.Max(0, word.WarningCooldownSeconds));
+        var warningAction = word.WarningAction.ToActionType() ?? word.Action;
+
+        if (state.WarningAtUtc is { } warningAt)
+        {
+            if (nowUtc - warningAt <= cooldown)
+            {
+                // The word fired again while the warning countdown was still
+                // running: the main action fires, and the countdown restarts
+                // from the beginning so the warning only re-arms once the
+                // word has stayed quiet for the whole cooldown.
+                state.WarningAtUtc = nowUtc;
+                return new WordTriggerDecision(word.Action, word.Duration, word.Intensity, false);
+            }
+
+            // The countdown elapsed without the word firing again: fire the
+            // warning again and start a fresh countdown.
+            state.WarningAtUtc = nowUtc;
+            return new WordTriggerDecision(warningAction, word.WarningDuration, word.WarningIntensity, true);
+        }
+
+        // First trigger in this listening session: fire the warning with its
+        // own settings and start the countdown.
+        state.WarningAtUtc = nowUtc;
+        return new WordTriggerDecision(warningAction, word.WarningDuration, word.WarningIntensity, true);
+    }
+
     private async Task CheckWordsAndActivateShockers(string transcribedText)
     {
         try
@@ -732,9 +853,9 @@ public partial class ControlPanelViewModel : ViewModelBase
                 return;
             }
 
-            // Check if any word matches the transcribed text (case-insensitive)
+            // Check if any enabled word matches the transcribed text (case-insensitive)
             var transcribedTextLower = transcribedText.ToLower();
-            var matchedWords = words.Where(w => transcribedTextLower.Contains(w.Text.ToLower())).ToList();
+            var matchedWords = words.Where(w => w.Enabled && transcribedTextLower.Contains(w.Text.ToLower())).ToList();
 
             if (!matchedWords.Any())
             {
@@ -744,10 +865,14 @@ public partial class ControlPanelViewModel : ViewModelBase
 
             System.Console.WriteLine($"[DEBUG_LOG] Word matches found: {string.Join(", ", matchedWords.Select(w => w.Text))}");
 
-            // Reset the timer for every matched word that has a timer enabled
+            // One consistent timestamp for all state transitions in this transcription
+            var now = DateTime.UtcNow;
+
+            // Reset the timer for every matched word that has a timer enabled;
+            // speaking a word also re-arms its warning for the next trigger
             foreach (var timedWord in matchedWords.Where(w => w.TimerEnabled))
             {
-                ResetWordTimer(timedWord.Id, DateTime.UtcNow);
+                ResetWordTimer(timedWord.Id, now);
                 System.Console.WriteLine($"[DEBUG_LOG] Word '{timedWord.Text}' was spoken - its timer was reset");
             }
 
@@ -757,26 +882,33 @@ public partial class ControlPanelViewModel : ViewModelBase
                 .Select(s => s.Key.Replace("ShockerState_", ""))
                 .ToList();
 
-            // Use the first matched word's duration and intensity
-            var triggerWord = matchedWords.First();
-            var triggerWords = matchedWords.Select(w => w.Text).ToList();
-            System.Console.WriteLine($"[DEBUG_LOG] Using word '{triggerWord.Text}' - Duration: {triggerWord.Duration}ms, Intensity: {triggerWord.Intensity}");
-
-            if (!enabledShockerIds.Any())
+            // Every matched word fires independently with its own action, duration,
+            // intensity and warning state.
+            foreach (var word in matchedWords)
             {
-                System.Console.WriteLine("[DEBUG_LOG] No enabled shockers found - match shown in toast only");
-                // Still report the match in a single toast (nothing to activate)
-                ToastService.ShowActivation(ActionType.Shock, triggerWords, triggerWord.Duration, triggerWord.Intensity, 0, 0);
-                return;
+                var decision = DecideWordAction(word, now);
+                var context = decision.IsWarning ? "Warning" : null;
+
+                if (!enabledShockerIds.Any())
+                {
+                    System.Console.WriteLine(
+                        $"[DEBUG_LOG] No enabled shockers found - {decision.Action} for '{word.Text}' shown in toast only");
+
+                    // Still report the match in a toast (nothing to activate)
+                    ToastService.ShowActivation(decision.Action, new[] { word.Text }, decision.DurationMs, decision.Intensity, 0, 0, null, context, decision.IsWarning);
+                    continue;
+                }
+
+                System.Console.WriteLine(
+                    $"[DEBUG_LOG] Word '{word.Text}' matched in text - firing {decision.Action} " +
+                    $"({(decision.IsWarning ? "warning" : "main action")} on {enabledShockerIds.Count} shocker(s)) " +
+                    $"- Duration: {decision.DurationMs}ms, Intensity: {decision.Intensity}");
+
+                // Activate all enabled shockers with this word's action settings;
+                // the single toast (word + action + duration + intensity + result)
+                // is shown inside TriggerShockersAsync once the API outcome is known
+                await TriggerShockersAsync(new[] { word.Text }, decision.Action, decision.DurationMs, decision.Intensity, enabledShockerIds, context, decision.IsWarning);
             }
-
-            System.Console.WriteLine($"[DEBUG_LOG] Found {enabledShockerIds.Count} enabled shockers: {string.Join(", ", enabledShockerIds)}");
-            System.Console.WriteLine($"[DEBUG_LOG] Activating {enabledShockerIds.Count} enabled shockers");
-
-            // Activate all enabled shockers with the first matched word's settings;
-            // the single toast (word(s) + action + duration + intensity + result)
-            // is shown inside TriggerShockersAsync once the API outcome is known
-            await TriggerShockersAsync(triggerWords, triggerWord.Duration, triggerWord.Intensity, enabledShockerIds);
         }
         catch (Exception ex)
         {
@@ -794,20 +926,29 @@ public partial class ControlPanelViewModel : ViewModelBase
     /// API outcome (success or the specific error that was returned) instead
     /// of logging it to the console only.
     /// </summary>
-    private async Task<ShockerActivation> ActivateShockerAsync(string shockerId, int duration, int intensity, string triggerWord)
+    private async Task<ShockerActivation> ActivateShockerAsync(string shockerId, ActionType action, int duration, int intensity, string triggerWord)
     {
         try
         {
+            // Map the word's action to the OpenShock control type (the SDK
+            // names the sound type "Sound", which plays as a beep)
+            var controlType = action switch
+            {
+                ActionType.Vibrate => ControlType.Vibrate,
+                ActionType.Beep => ControlType.Sound,
+                _ => ControlType.Shock
+            };
+
             // Create control request to activate the shocker
             var controlRequest = new ControlRequest
             {
-                CustomName = $"VoiceShock Activation - Triggered by: {triggerWord}",
+                CustomName = $"VoiceShock Activation - {action} - Triggered by: {triggerWord}",
                 Shocks = new []
                 {
                     new Control
                     {
                         Id = Guid.Parse(shockerId),
-                        Type = ControlType.Shock,
+                        Type = controlType,
                         Duration = (ushort)duration, // Cast int to ushort
                         Intensity = (byte)intensity // Cast int to byte
                     }
@@ -838,10 +979,9 @@ public partial class ControlPanelViewModel : ViewModelBase
     /// anything failed). Safe to call from any thread: ToastService marshals
     /// the window work to the UI thread.
     /// </summary>
-    private async Task TriggerShockersAsync(IEnumerable<string> triggerWords, int duration, int intensity,
-        IReadOnlyCollection<string> shockerIds, string? context = null)
+    private async Task TriggerShockersAsync(IEnumerable<string> triggerWords, ActionType action, int duration, int intensity,
+        IReadOnlyCollection<string> shockerIds, string? context = null, bool isWarning = false)
     {
-        // The first matched word's settings drive the activation
         var triggerWord = triggerWords.First();
 
         var activatedCount = 0;
@@ -849,12 +989,12 @@ public partial class ControlPanelViewModel : ViewModelBase
 
         foreach (var shockerId in shockerIds)
         {
-            var result = await ActivateShockerAsync(shockerId, duration, intensity, triggerWord);
+            var result = await ActivateShockerAsync(shockerId, action, duration, intensity, triggerWord);
 
             if (result.Success)
             {
                 activatedCount++;
-                System.Console.WriteLine($"[DEBUG_LOG] Successfully activated shocker {shockerId} - Triggered by: {triggerWord} - Duration: {duration}ms, Intensity: {intensity}");
+                System.Console.WriteLine($"[DEBUG_LOG] Successfully activated shocker {shockerId} - {action} - Triggered by: {triggerWord} - Duration: {duration}ms, Intensity: {intensity}");
             }
             else
             {
@@ -864,10 +1004,10 @@ public partial class ControlPanelViewModel : ViewModelBase
         }
 
         System.Console.WriteLine(
-            $"[DEBUG_LOG] Activation summary for '{triggerWord}': {activatedCount} of {shockerIds.Count} shockers activated"
+            $"[DEBUG_LOG] Activation summary for '{triggerWord}': {activatedCount} of {shockerIds.Count} shockers activated ({action})"
             + (firstError is null ? string.Empty : $", first error: {firstError}"));
 
-        ToastService.ShowActivation(ActionType.Shock, triggerWords, duration, intensity, activatedCount, shockerIds.Count, firstError, context);
+        ToastService.ShowActivation(action, triggerWords, duration, intensity, activatedCount, shockerIds.Count, firstError, context, isWarning);
     }
 
     /// <summary>
@@ -899,13 +1039,15 @@ public partial class ControlPanelViewModel : ViewModelBase
 
     /// <summary>
     /// Records that the given word was just spoken, clearing its "triggered" flag so the
-    /// timer can re-arm for the next period of silence.
+    /// timer can re-arm for the next period of silence, and re-arming its warning so the
+    /// next trigger warns again instead of escalating straight to the main action.
     /// </summary>
     private void ResetWordTimer(int wordId, DateTime spokenAtUtc)
     {
         var state = GetOrCreateWordTimerState(wordId);
         state.LastSpokenAtUtc = spokenAtUtc;
         state.LastTriggeredAtUtc = null;
+        state.WarningAtUtc = null;
     }
 
     /// <summary>
@@ -948,10 +1090,19 @@ public partial class ControlPanelViewModel : ViewModelBase
                 var secondsSince = (now - reference).TotalSeconds;
                 if (secondsSince >= word.TimerSeconds)
                 {
-                    System.Console.WriteLine($"[DEBUG_LOG] Word '{word.Text}' not spoken for {secondsSince:F0}s (limit {word.TimerSeconds}s) - triggering shockers");
+                    // Timed words run through the same warning state machine as
+                    // spoken ones: first firing warns (if a warning is set), a
+                    // firing before the warning cooldown ends escalates to the
+                    // main action, and the warning re-arms afterward.
+                    var decision = DecideWordAction(word, now);
+                    var context = $"Unspoken for {secondsSince:F0}s";
 
-                    _ = TriggerShockersAsync(new[] { word.Text }, word.Duration, word.Intensity, enabledShockerIds,
-                        $"Unspoken for {secondsSince:F0}s");
+                    System.Console.WriteLine(
+                        $"[DEBUG_LOG] Word '{word.Text}' not spoken for {secondsSince:F0}s (limit {word.TimerSeconds}s) "
+                        + $"- firing {decision.Action} ({(decision.IsWarning ? "warning" : "main action")})");
+
+                    _ = TriggerShockersAsync(new[] { word.Text }, decision.Action, decision.DurationMs, decision.Intensity, enabledShockerIds,
+                        decision.IsWarning ? $"Warning - {context}" : context, decision.IsWarning);
 
                     // Re-arm: the word keeps triggering on every period while it stays unspoken.
                     // Speaking it again (ResetWordTimer) clears this and restarts the countdown.
@@ -963,6 +1114,15 @@ public partial class ControlPanelViewModel : ViewModelBase
         {
             System.Console.WriteLine($"[DEBUG_LOG] Error in WordTimerTick: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Stops transcription synchronously. Used when the app is exiting while
+    /// the main window is hidden in the tray.
+    /// </summary>
+    public void StopTranscription()
+    {
+        StopTranscriptionSync();
     }
 
     private void StopTranscriptionSync()

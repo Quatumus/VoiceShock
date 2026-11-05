@@ -58,8 +58,9 @@ public partial class App : Application
             }
         }
 
-        // Additive migration: databases created before the word-timer feature
-        // are missing the new Words columns. Add them without dropping existing data.
+        // Additive migration: databases created before the word-timer and
+        // word-action features are missing the new Words columns. Add them
+        // without dropping existing data.
         using (var db = new AppDbContext())
         {
             var columns = db.Database
@@ -78,6 +79,33 @@ public partial class App : Application
                 if (!columns.Contains("timerseconds"))
                 {
                     db.Database.ExecuteSqlRaw("ALTER TABLE Words ADD COLUMN TimerSeconds INTEGER NOT NULL DEFAULT 60");
+                }
+
+                if (!columns.Contains("action"))
+                {
+                    // 0 = Shock, matching the default of every pre-existing word.
+                    db.Database.ExecuteSqlRaw("ALTER TABLE Words ADD COLUMN Action INTEGER NOT NULL DEFAULT 0");
+                }
+
+                if (!columns.Contains("warningaction"))
+                {
+                    // 0 = None (warning disabled), matching the old always-shock behavior.
+                    db.Database.ExecuteSqlRaw("ALTER TABLE Words ADD COLUMN WarningAction INTEGER NOT NULL DEFAULT 0");
+                }
+
+                if (!columns.Contains("warningduration"))
+                {
+                    db.Database.ExecuteSqlRaw("ALTER TABLE Words ADD COLUMN WarningDuration INTEGER NOT NULL DEFAULT 1000");
+                }
+
+                if (!columns.Contains("warningintensity"))
+                {
+                    db.Database.ExecuteSqlRaw("ALTER TABLE Words ADD COLUMN WarningIntensity INTEGER NOT NULL DEFAULT 50");
+                }
+
+                if (!columns.Contains("warningcooldownseconds"))
+                {
+                    db.Database.ExecuteSqlRaw("ALTER TABLE Words ADD COLUMN WarningCooldownSeconds INTEGER NOT NULL DEFAULT 10");
                 }
             }
         }

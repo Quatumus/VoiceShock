@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -24,10 +25,50 @@ public partial class WordManagementViewModel : ViewModelBase
     private int _newWordIntensity = 50;
 
     [ObservableProperty]
+    private ActionType _newWordAction = ActionType.Shock;
+
+    [ObservableProperty]
+    private WarningActionType _newWordWarningAction = WarningActionType.None;
+
+    [ObservableProperty]
+    private int _newWordWarningDuration = 1000;
+
+    [ObservableProperty]
+    private int _newWordWarningIntensity = 50;
+
+    [ObservableProperty]
+    private int _newWordWarningCooldownSeconds = 10;
+
+    [ObservableProperty]
     private bool _newWordTimerEnabled;
 
     [ObservableProperty]
     private int _newWordTimerSeconds = 60;
+
+    /// <summary>
+    /// The main action options offered in the add-word form. A word always
+    /// has a main action, so None is not offered.
+    /// </summary>
+    public IReadOnlyList<ActionType> ActionOptions { get; } =
+        new[] { ActionType.Shock, ActionType.Vibrate, ActionType.Beep };
+
+    /// <summary>
+    /// The warning action options offered in the add-word form; None disables
+    /// the warning so the main action fires on the first trigger.
+    /// </summary>
+    public IReadOnlyList<WarningActionType> WarningActionOptions { get; } =
+        new[] { WarningActionType.None, WarningActionType.Shock, WarningActionType.Vibrate, WarningActionType.Beep };
+
+    /// <summary>
+    /// True when the add-word form has a warning action selected; gates the
+    /// warning duration/intensity/cooldown inputs.
+    /// </summary>
+    public bool NewWordWarningActive => NewWordWarningAction != WarningActionType.None;
+
+    partial void OnNewWordWarningActionChanged(WarningActionType value)
+    {
+        OnPropertyChanged(nameof(NewWordWarningActive));
+    }
 
     [ObservableProperty]
     private int _wordCount;
@@ -58,8 +99,13 @@ public partial class WordManagementViewModel : ViewModelBase
         {
             Text = NewWordText,
             Enabled = true,
+            Action = NewWordAction,
             Duration = NewWordDuration,
             Intensity = NewWordIntensity,
+            WarningAction = NewWordWarningAction,
+            WarningDuration = NewWordWarningDuration,
+            WarningIntensity = NewWordWarningIntensity,
+            WarningCooldownSeconds = NewWordWarningCooldownSeconds,
             TimerEnabled = NewWordTimerEnabled,
             TimerSeconds = NewWordTimerSeconds
         };
@@ -74,8 +120,13 @@ public partial class WordManagementViewModel : ViewModelBase
 
         // Reset inputs
         NewWordText = string.Empty;
+        NewWordAction = ActionType.Shock;
         NewWordDuration = 1000;
         NewWordIntensity = 50;
+        NewWordWarningAction = WarningActionType.None;
+        NewWordWarningDuration = 1000;
+        NewWordWarningIntensity = 50;
+        NewWordWarningCooldownSeconds = 10;
         NewWordTimerEnabled = false;
         NewWordTimerSeconds = 60;
     }

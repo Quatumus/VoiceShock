@@ -24,6 +24,31 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private ControlPanelViewModel? _controlPanelViewModel;
 
+    /// <summary>
+    /// True while the control panel's transcription session is running. The
+    /// main window uses this to decide whether closing should hide to the
+    /// system tray instead of exiting.
+    /// </summary>
+    public bool IsTranscribing => _controlPanelViewModel?.IsTranscribing == true;
+
+    /// <summary>
+    /// Stops the transcription session, if one is running. Called before a
+    /// real exit so audio capture and the Whisper processor are released.
+    /// </summary>
+    public void StopTranscription()
+    {
+        _controlPanelViewModel?.StopTranscription();
+    }
+
+    /// <summary>
+    /// Starts a transcription session, creating the control panel view model
+    /// on demand if the user never opened the Control Panel page.
+    /// </summary>
+    public void StartTranscription()
+    {
+        _ = (_controlPanelViewModel ??= new ControlPanelViewModel()).StartTranscription();
+    }
+
     private void ShowPage(ViewModelBase page, string name)
     {
         CurrentPage = page;

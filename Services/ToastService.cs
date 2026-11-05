@@ -28,12 +28,23 @@ public static class ToastService
     private static readonly TimeSpan VisibleDuration = TimeSpan.FromSeconds(3.5);
     private const double TopOffset = 48d;
 
-    // Accent color per action type.
-    private static readonly IBrush ShockAccent = new SolidColorBrush(Color.Parse("#E14A6D"));
-    private static readonly IBrush VibrateAccent = new SolidColorBrush(Color.Parse("#F59E0B"));
-    private static readonly IBrush BeepAccent = new SolidColorBrush(Color.Parse("#22C55E"));
+    // Accent color per action type. These are plain Colors, not brushes:
+    // ShowActivation is first called from a background thread (the
+    // transcription pipeline), and constructing an Avalonia SolidColorBrush
+    // off the UI thread throws in the type initializer. The brushes are
+    // created on the UI thread inside ShowInSlot instead.
+    private static readonly Color ShockAccentColor = Color.Parse("#E14A6D");
+    private static readonly Color VibrateAccentColor = Color.Parse("#F59E0B");
+    private static readonly Color BeepAccentColor = Color.Parse("#22C55E");
 
     private static Slot? _slot;
+
+    /// <summary>
+    /// When false, <see cref="ShowActivation"/> returns immediately and no
+    /// toast is shown. Bound to the "Notifications" toggle in the control
+    /// panel; defaults to enabled.
+    /// </summary>
+    public static bool Enabled { get; set; } = true;
 
     /// <summary>
     /// Shows (or refreshes) the top-center toast for a trigger event.
@@ -46,6 +57,9 @@ public static class ToastService
     /// <param name="totalCount">How many enabled shockers the activation was attempted on.</param>
     /// <param name="errorDetail">The first error from the API, when any shocker failed.</param>
     /// <param name="context">Optional extra footer context, e.g. "Unspoken for 60s" for timer triggers.</param>
+    /// <param name="isWarning">True when the event is a word's configured warning
+    /// action rather than its main action; the header reads WARNING (the accent
+    /// color still belongs to the warning action itself).</param>
     public static void ShowActivation(
         ActionType action,
         IEnumerable<string> triggerWords,
@@ -54,9 +68,10 @@ public static class ToastService
         int activatedCount,
         int totalCount,
         string? errorDetail = null,
-        string? context = null)
+        string? context = null,
+        bool isWarning = false)
     {
-        if (triggerWords is null)
+        if (!Enabled || triggerWords is null)
         {
             return;
         }
@@ -67,15 +82,23 @@ public static class ToastService
             return;
         }
 
-        (string title, string icon, IBrush accent) = action switch
+        (string title, string icon, Color accentColor) = action switch
         {
-            ActionType.Vibrate => ("VIBRATE", "∿", VibrateAccent),
-            ActionType.Beep => ("BEEP", "♪", BeepAccent),
-            _ => ("SHOCK", "⚡", ShockAccent),
+            ActionType.Vibrate => ("VIBRATE", "∿", VibrateAccentColor),
+            ActionType.Beep => ("BEEP", "♪", BeepAccentColor),
+            _ => ("SHOCK", "⚡", ShockAccentColor),
         };
 
+        // A warning event announces itself with the WARNING title and a
+        // warning mark, but keeps the warning action's own accent color.
+        if (isWarning)
+        {
+            title = "WARNING";
+            icon = "⚠";
+        }
+
         // A failed activation keeps the action's color but signals the failure
-        // with the warning icon and an explanatory footer.
+        // with the exclamation icon and an explanatory footer.
         if (activatedCount <= 0 && totalCount > 0)
         {
             icon = "!";
@@ -107,13 +130,14 @@ public static class ToastService
             footer += $"  ·  {context}";
         }
 
-        Dispatcher.UIThread.Post(() => ShowInSlot(title, icon, accent, text, footer));
+        Dispatcher.UIThread.Post(() => ShowInSlot(title, icon, accentColor, text, footer));
     }
 
-    private static void ShowInSlot(string title, string icon, IBrush accent, string mainText, string footerText)
+    private static void ShowInSlot(string title, string icon, Color accentColor, string mainText, string footerText)
     {
         var slot = GetSlot();
         var window = slot.Window;
+        var accent = new SolidColorBrush(accentColor);
 
         // Ensure the toast never steals keyboard focus from the window the
         // user is working in. Best-effort on X11/XWayland (no-op elsewhere):
@@ -154,18 +178,32 @@ public static class ToastService
 
         window.FadeTo(1.0, TimeSpan.FromMilliseconds(180));
 
-        slot.HideTimer = new DispatcherTimer
+        var hideTimer = new DispatcherTimer
         {
             Interval = VisibleDuration
         };
-        slot.HideTimer.Tick += (_, _) => FadeOutAndHide(slot);
-        slot.HideTimer.Start();
+        slot.HideTimer = hideTimer;
+        hideTimer.Tick += (_, _) =>
+        {
+            // Always stop this timer: timers orphaned by a newer show must
+            // not keep ticking (or fade the toast out) forever.
+            hideTimer.Stop();
+
+            // Only the most recent show's timer may fade the toast out;
+            // superseded timers just retire quietly.
+            if (slot.HideTimer != hideTimer)
+            {
+                return;
+            }
+
+            slot.HideTimer = null;
+            FadeOutAndHide(slot);
+        };
+        hideTimer.Start();
     }
 
     private static void FadeOutAndHide(Slot slot)
     {
-        slot.HideTimer = null;
-
         if (!slot.Window.IsVisible)
         {
             slot.IsActive = false;
